@@ -44,3 +44,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# Local question bank data files (keep private, do not push to GitHub)
+/Data/

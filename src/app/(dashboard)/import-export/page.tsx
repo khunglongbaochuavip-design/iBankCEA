@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect } from 'react';
-import { Upload, Button, Table, Tag, message, Alert, Space, Divider, Select, Input } from 'antd';
+import { Upload, Button, Table, Tag, message, Alert, Space, Divider, Select, Input, Checkbox } from 'antd';
 import {
   DownloadOutlined, InboxOutlined, CheckCircleOutlined, ImportOutlined,
   ExportOutlined, SearchOutlined,
@@ -18,6 +18,7 @@ export default function ImportExportPage() {
   } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [autoApprove, setAutoApprove] = useState(true);
 
   const [exportSearch, setExportSearch] = useState('');
   const [exportDomain, setExportDomain] = useState('');
@@ -67,6 +68,7 @@ export default function ImportExportPage() {
     try {
       const data = await api.post<{ imported: number; errors: number }>('/questions/import/confirm', {
         batchId: preview.batchId,
+        autoApprove,
       });
       message.success(`Đã nhập ${data.imported} câu hỏi thành công. ${data.errors} lỗi.`);
       setPreview(null);
@@ -243,15 +245,20 @@ export default function ImportExportPage() {
             pagination={{ pageSize: 20 }}
           />
           <Divider />
-          <Button
-            type="primary"
-            icon={<CheckCircleOutlined />}
-            onClick={onConfirm}
-            loading={confirming}
-            disabled={preview.validCount === 0}
-          >
-            Xác nhận nhập {preview.validCount} câu hỏi hợp lệ
-          </Button>
+          <Space wrap align="center">
+            <Checkbox checked={autoApprove} onChange={(e) => setAutoApprove(e.target.checked)}>
+              Tự động duyệt ngay (sẵn sàng đưa vào Ma trận &amp; Đề thi)
+            </Checkbox>
+            <Button
+              type="primary"
+              icon={<CheckCircleOutlined />}
+              onClick={onConfirm}
+              loading={confirming}
+              disabled={preview.validCount === 0}
+            >
+              Xác nhận nhập {preview.validCount} câu hỏi hợp lệ
+            </Button>
+          </Space>
         </div>
       )}
     </div>

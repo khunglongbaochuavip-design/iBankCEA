@@ -131,16 +131,16 @@ export async function POST(request: Request) {
       },
     });
 
-    // Store row data for confirmation
-    for (const item of preview) {
-      await prisma.questionImportRowLog.create({
-        data: {
+    // Store row data for confirmation in bulk (fast even for 1,000+ rows on serverless)
+    if (preview.length > 0) {
+      await prisma.questionImportRowLog.createMany({
+        data: preview.map((item) => ({
           batchId: batch.id,
           rowNumber: item.row,
           status: item.valid ? 'pending' : 'error',
           error: item.error || null,
           data: item.data ? JSON.stringify(item.data) : null,
-        },
+        })),
       });
     }
 

@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect } from 'react';
-import { Layout, Menu, Avatar, Dropdown, ConfigProvider, Spin, Button } from 'antd';
+import { Layout, Menu, Avatar, Dropdown, ConfigProvider, Spin, Button, Tooltip, message } from 'antd';
 import { useRouter, usePathname } from 'next/navigation';
 import {
   DashboardOutlined, BookOutlined, CheckSquareOutlined, ImportOutlined,
@@ -9,6 +9,8 @@ import {
   MenuFoldOutlined, MenuUnfoldOutlined, AppstoreOutlined
 } from '@ant-design/icons';
 import { AuthProvider, useAuth } from '@/components/providers/AuthProvider';
+import { dispatchChristmasChange } from '@/components/ChristmasTheme';
+import { api } from '@/lib/api-client';
 import {
   ORG_INFO, ROLE_LABELS, ROLE_COLORS,
   canManageUsers, canManageSettings, canManageQuestions,
@@ -23,6 +25,36 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [xmasEnabled, setXmasEnabled] = useState<boolean>(true);
+  const [togglingXmas, setTogglingXmas] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/theme', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => { if (typeof d?.christmasEnabled === 'boolean') setXmasEnabled(d.christmasEnabled); })
+      .catch(() => {});
+    const onChange = (e: Event) => {
+      const ce = e as CustomEvent<{ enabled: boolean }>;
+      if (typeof ce.detail?.enabled === 'boolean') setXmasEnabled(ce.detail.enabled);
+    };
+    window.addEventListener('qbank-christmas-changed', onChange);
+    return () => window.removeEventListener('qbank-christmas-changed', onChange);
+  }, []);
+
+  const onToggleChristmas = async () => {
+    setTogglingXmas(true);
+    try {
+      const next = !xmasEnabled;
+      await api.post('/theme', { christmasEnabled: next });
+      setXmasEnabled(next);
+      dispatchChristmasChange(next);
+      message.success(next ? 'Đã bật giao diện Giáng sinh 2026!' : 'Đã tắt giao diện Giáng sinh.');
+    } catch (err: unknown) {
+      message.error((err as Error).message || 'Không thể cập nhật giao diện.');
+    } finally {
+      setTogglingXmas(false);
+    }
+  };
 
   useEffect(() => {
     const checkMobile = () => {
@@ -182,6 +214,19 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="header-right">
+            {canManageSettings(user.role) && (
+              <Tooltip title={xmasEnabled ? 'Nhấn để tắt hiệu ứng Giáng sinh 2026' : 'Nhấn để bật hiệu ứng Giáng sinh 2026'}>
+                <button
+                  type="button"
+                  disabled={togglingXmas}
+                  onClick={onToggleChristmas}
+                  className={`xmas-admin-toggle ${xmasEnabled ? 'is-on' : ''}`}
+                >
+                  <span>🎄</span>
+                  {!isMobile && <span>Giáng sinh: {xmasEnabled ? 'Bật' : 'Tắt'}</span>}
+                </button>
+              </Tooltip>
+            )}
             <Dropdown menu={{ items: userMenuItems, onClick: handleUserMenu }} placement="bottomRight">
               <div className="header-user">
                 <Avatar

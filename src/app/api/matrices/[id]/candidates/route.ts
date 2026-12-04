@@ -1,11 +1,11 @@
-import { requireMinRole, success, notFound, badRequest } from '@/lib/api-utils';
+import { requireMinRole, success, notFound } from '@/lib/api-utils';
 import prisma from '@/lib/prisma';
 import { NextResponse } from 'next/server';
 
 /**
  * GET /api/matrices/[id]/candidates
- * Trả về danh sách câu hỏi approved phù hợp với từng ô của ma trận.
- * Dùng để người dùng tích chọn câu trước khi tạo đề thi.
+ * Trả về danh sách câu hỏi approved phù hợp với từng ô của ma trận
+ * (hỗ trợ đầy đủ cả Metadata mới: contentDomain, sourceReference, bloomLevel lẫn các trường cũ).
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -28,14 +28,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     });
     if (!matrix) return notFound('Không tìm thấy ma trận.');
 
-    // For each matrix item, find all approved matching questions
     const groups = await Promise.all(matrix.items.map(async (item) => {
       const where: Record<string, unknown> = { status: 'approved' };
       if (matrix.subjectId) where.subjectId = matrix.subjectId;
+      if (item.contentDomain) where.contentDomain = item.contentDomain;
+      if (item.sourceReference) where.sourceReference = item.sourceReference;
+      if (item.bloomLevel) where.bloomLevel = item.bloomLevel;
       if (item.domainId) where.domainId = item.domainId;
       if (item.topicId) where.topicId = item.topicId;
       if (item.cognitiveLevelId) where.cognitiveLevelId = item.cognitiveLevelId;
-      // Filter by difficultyLevelId directly (most reliable) — fallback to estimatedDifficulty range
       if (item.difficultyLevelId) {
         where.difficultyLevelId = item.difficultyLevelId;
       } else if (item.difficultyLevel) {
@@ -52,6 +53,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           questionCode: true,
           questionText: true,
           correctOption: true,
+          contentDomain: true,
+          sourceReference: true,
+          bloomLevel: true,
           estimatedDifficulty: true,
           subject: { select: { name: true } },
           domain: { select: { name: true } },
@@ -59,13 +63,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           cognitiveLevel: { select: { name: true } },
           difficultyLevel: { select: { name: true, code: true } },
         },
-        orderBy: { estimatedDifficulty: 'asc' },
+        orderBy: { questionCode: 'asc' },
       });
 
       return {
         item: {
           id: item.id,
           requiredCount: item.requiredCount,
+          contentDomain: item.contentDomain,
+          sourceReference: item.sourceReference,
+          bloomLevel: item.bloomLevel,
           domain: item.domain,
           topic: item.topic,
           cognitiveLevel: item.cognitiveLevel,

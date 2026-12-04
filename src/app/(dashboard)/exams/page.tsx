@@ -10,7 +10,7 @@ import {
   CheckSquareOutlined, BorderOutlined,
 } from '@ant-design/icons';
 import { api } from '@/lib/api-client';
-import { EXAM_STATUS_LABELS } from '@/lib/constants';
+import { EXAM_STATUS_LABELS, getBloomLabel } from '@/lib/constants';
 import dynamic from 'next/dynamic';
 
 const MathRenderer = dynamic(() => import('@/components/MathRenderer'), { ssr: false });
@@ -22,6 +22,9 @@ interface Question {
   questionCode: string;
   questionText: string;
   correctOption: string;
+  contentDomain?: string | null;
+  sourceReference?: string | null;
+  bloomLevel?: string | null;
   estimatedDifficulty: number;
   subject?: { name: string };
   domain?: { name: string };
@@ -34,6 +37,9 @@ interface MatrixGroup {
   item: {
     id: string;
     requiredCount: number;
+    contentDomain?: string | null;
+    sourceReference?: string | null;
+    bloomLevel?: string | null;
     domain?: { name: string } | null;
     topic?: { name: string } | null;
     cognitiveLevel?: { name: string } | null;
@@ -309,9 +315,11 @@ export default function ExamsPage() {
                   }}>
                     <Badge count={`${sel}/${req}`} color={isOk ? '#22c55e' : '#f59e0b'} overflowCount={99} />
                     <span style={{ fontWeight: 600 }}>
-                      {g.item.domain?.name || 'Tất cả lĩnh vực'}
+                      {g.item.contentDomain || g.item.domain?.name || 'Tất cả lĩnh vực'}
                       {g.item.topic && ` › ${g.item.topic.name}`}
                     </span>
+                    {g.item.sourceReference && <Tag color="geekblue">{g.item.sourceReference}</Tag>}
+                    {g.item.bloomLevel && <Tag color="green">{getBloomLabel(g.item.bloomLevel)}</Tag>}
                     {g.item.cognitiveLevel && <Tag>{g.item.cognitiveLevel.name}</Tag>}
                     {g.item.difficultyLevel && (
                       <Tag color={diffColor(g.item.difficultyLevel.code)}>{g.item.difficultyLevel.name}</Tag>
@@ -338,17 +346,20 @@ export default function ExamsPage() {
                             style={{
                               display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 16px',
                               cursor: 'pointer', transition: 'background 0.1s',
-                              background: checked ? '#eff6ff' : 'transparent',
-                              borderLeft: checked ? '3px solid #3b82f6' : '3px solid transparent',
+                              background: checked ? '#e7f8ef' : 'transparent',
+                              borderLeft: checked ? '3px solid #22a06b' : '3px solid transparent',
                             }}
                           >
                             <Checkbox checked={checked} style={{ marginTop: 3, flexShrink: 0 }} />
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                                 <Text code style={{ fontSize: 11 }}>{q.questionCode}</Text>
-                                <Tag color={diffColor(q.difficultyLevel?.code)} style={{ fontSize: 10, margin: 0 }}>
-                                  {q.difficultyLevel?.name || `Độ khó ${q.estimatedDifficulty}`}
-                                </Tag>
+                                {q.bloomLevel && (
+                                  <Tag color="green" style={{ fontSize: 10, margin: 0 }}>{getBloomLabel(q.bloomLevel)}</Tag>
+                                )}
+                                {q.sourceReference && (
+                                  <Tag style={{ fontSize: 10, margin: 0 }}>{q.sourceReference}</Tag>
+                                )}
                               </div>
                               <div style={{ marginTop: 4, color: '#1e293b', lineHeight: 1.5, maxHeight: 72, overflow: 'hidden' }}>
                                 <MathRenderer content={q.questionText || ''} />

@@ -358,6 +358,9 @@ model ExamBlueprintItem {
   topicId           String?
   cognitiveLevelId  String?
   difficultyLevelId String?
+  contentDomain     String?
+  sourceReference   String?
+  bloomLevel        String?
   requiredCount     Int     @default(1)
   createdAt         DateTime @default(now())
 

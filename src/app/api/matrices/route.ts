@@ -43,6 +43,9 @@ export async function POST(request: Request) {
           create: items.map((c: Record<string, unknown>) => ({
             domainId: c.domainId || null, topicId: c.topicId || null,
             cognitiveLevelId: c.cognitiveLevelId || null, difficultyLevelId: c.difficultyLevelId || null,
+            contentDomain: c.contentDomain ? String(c.contentDomain).trim() : null,
+            sourceReference: c.sourceReference ? String(c.sourceReference).trim() : null,
+            bloomLevel: c.bloomLevel ? String(c.bloomLevel).trim() : null,
             requiredCount: Number(c.requiredCount) || 1,
           })),
         } : undefined,

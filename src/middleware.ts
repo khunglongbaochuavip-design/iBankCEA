@@ -4,8 +4,8 @@ import { jwtVerify } from 'jose';
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET || 'dev-secret-change-in-production');
 
-const PUBLIC_PATHS = ['/login', '/api/auth/login'];
-const API_PUBLIC_PATHS = ['/api/auth/login'];
+const PUBLIC_PATHS = ['/login', '/api/auth/login', '/api/theme'];
+const API_PUBLIC_PATHS = ['/api/auth/login', '/api/theme'];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

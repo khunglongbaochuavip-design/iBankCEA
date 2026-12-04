@@ -33,6 +33,13 @@ export default function ReviewPage() {
     try { await api.post(`/questions/${id}/reject`, { comment: 'Cần chỉnh sửa' }); message.success('Đã từ chối.'); load(); }
     catch (err: unknown) { message.error((err as Error).message); }
   };
+  const onBulkApprove = async () => {
+    try {
+      const res = await api.post<{ approvedCount: number }>('/questions/bulk-approve', { statuses: ['draft', 'pending_review'] });
+      message.success(`Đã phê duyệt nhanh ${res.approvedCount} câu hỏi!`);
+      load();
+    } catch (err: unknown) { message.error((err as Error).message); }
+  };
 
   const updateQuestionImage = async (newImage: string | null) => {
     if (!viewItem) return;
@@ -85,7 +92,12 @@ export default function ReviewPage() {
 
   return (
     <div>
-      <div className="page-header"><h2><CheckSquareOutlined /> Hàng chờ Phê duyệt</h2></div>
+      <div className="page-header">
+        <h2><CheckSquareOutlined style={{ color: 'var(--accent-primary)' }} /> Hàng chờ Phê duyệt</h2>
+        <Button type="primary" icon={<CheckOutlined />} onClick={onBulkApprove}>
+          Duyệt nhanh tất cả câu nháp &amp; chờ duyệt
+        </Button>
+      </div>
       <div className="content-card" style={{ padding: 0 }}>
         <Table dataSource={questions} columns={columns} rowKey="id" loading={loading} size="middle" />
       </div>
