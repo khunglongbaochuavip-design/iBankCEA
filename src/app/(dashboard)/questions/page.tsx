@@ -25,6 +25,24 @@ interface QuestionFacets {
   sourceReferences: string[];
 }
 
+interface ItemStatBucket {
+  assignedCount: number;
+  answeredCount: number;
+  blankCount: number;
+  countA: number;
+  countB: number;
+  countC: number;
+  countD: number;
+  correctCount: number;
+  pValue: number | null;
+}
+
+interface QuestionStatsResponse {
+  questionId: string;
+  cumulative: ItemStatBucket;
+  bySession: (ItemStatBucket & { sessionId: string; sessionName: string; examMode: string })[];
+}
+
 export default function QuestionsPage() {
   const { user } = useAuth();
   const [data, setData] = useState<{ total: number; data: Record<string, unknown>[]; facets?: QuestionFacets }>({
@@ -48,7 +66,25 @@ export default function QuestionsPage() {
   const [modalTab, setModalTab] = useState<'edit' | 'preview'>('edit');
   const [editItem, setEditItem] = useState<Record<string, unknown> | null>(null);
   const [previewItem, setPreviewItem] = useState<Record<string, unknown> | null>(null);
+  const [previewStats, setPreviewStats] = useState<QuestionStatsResponse | null>(null);
+  const [previewSessionFilter, setPreviewSessionFilter] = useState<string>('ALL');
+  const [loadingStats, setLoadingStats] = useState(false);
   const [form] = Form.useForm();
+
+  useEffect(() => {
+    if (!previewItem?.id) {
+      setPreviewStats(null);
+      setPreviewSessionFilter('ALL');
+      return;
+    }
+    setLoadingStats(true);
+    setPreviewSessionFilter('ALL');
+    api
+      .get<QuestionStatsResponse>(`/questions/stats?questionId=${previewItem.id}`)
+      .then(setPreviewStats)
+      .catch(() => setPreviewStats(null))
+      .finally(() => setLoadingStats(false));
+  }, [previewItem]);
   const [questionImage, setQuestionImage] = useState<string | null>(null);
 
   // Watch form values for live preview inside modal
@@ -311,6 +347,24 @@ export default function QuestionsPage() {
       render: (opt: string) => (
         <Tag color="success" style={{ fontWeight: 700, borderRadius: 6, margin: 0 }}>{opt || 'A'}</Tag>
       ),
+    },
+    {
+      title: 'Độ khó (p)',
+      dataIndex: 'itemStats',
+      width: 105,
+      align: 'center' as const,
+      render: (st: { assignedCount: number; answeredCount: number; pValue: number | null } | null) => {
+        if (!st || st.assignedCount === 0) return <span style={{ color: 'var(--text-muted)' }}>—</span>;
+        if (st.pValue === null) return <Tag>0/{st.assignedCount}</Tag>;
+        const color = st.pValue >= 0.8 ? 'cyan' : st.pValue >= 0.3 ? 'green' : 'volcano';
+        return (
+          <Tooltip title={`Độ khó thực nghiệm p = ${st.pValue.toFixed(2)} (${st.answeredCount} lượt trả lời / ${st.assignedCount} lượt giao)`}>
+            <Tag color={color} style={{ fontWeight: 700, margin: 0 }}>
+              {st.pValue.toFixed(2)} ({st.answeredCount})
+            </Tag>
+          </Tooltip>
+        );
+      },
     },
     {
       title: 'Trạng thái',
@@ -664,6 +718,92 @@ export default function QuestionsPage() {
                 {(previewItem.sourceReference as string) || '—'}
               </Descriptions.Item>
             </Descriptions>
+
+            {/* Empirical Psychometric Statistics Panel (Cumulative & Per-Session) */}
+            <div style={{ marginTop: 16, padding: 14, borderRadius: 12, border: '1px solid var(--border-color)', background: '#f8fcf9' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+                <strong style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>
+                  Thống kê thực nghiệm câu hỏi (Tích lũy &amp; Theo phiên thi)
+                </strong>
+                {previewStats && previewStats.bySession.length > 0 && (
+                  <Select
+                    size="small"
+                    style={{ minWidth: 220 }}
+                    value={previewSessionFilter}
+                    onChange={setPreviewSessionFilter}
+                    options={[
+                      { value: 'ALL', label: `Tích lũy tất cả (${previewStats.bySession.length} phiên)` },
+                      ...previewStats.bySession.map((s) => ({
+                        value: s.sessionId,
+                        label: `${s.sessionName} (${s.assignedCount} lượt)`,
+                      })),
+                    ]}
+                  />
+                )}
+              </div>
+
+              {loadingStats ? (
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Đang tải thống kê thực nghiệm...</div>
+              ) : !previewStats || previewStats.cumulative.assignedCount === 0 ? (
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  Câu hỏi chưa có dữ liệu trả lời thực nghiệm từ phiên thi nào.
+                </div>
+              ) : (() => {
+                const activeBucket =
+                  previewSessionFilter === 'ALL'
+                    ? previewStats.cumulative
+                    : previewStats.bySession.find((s) => s.sessionId === previewSessionFilter) || previewStats.cumulative;
+                const total = activeBucket.assignedCount || 1;
+                const bars = [
+                  { label: 'Phương án A (Đáp án đúng mặc định)', count: activeBucket.countA, color: '#22a06b' },
+                  { label: 'Phương án B', count: activeBucket.countB, color: '#64748b' },
+                  { label: 'Phương án C', count: activeBucket.countC, color: '#64748b' },
+                  { label: 'Phương án D', count: activeBucket.countD, color: '#64748b' },
+                  { label: 'Bỏ trống', count: activeBucket.blankCount, color: '#cbd5e1' },
+                ];
+                return (
+                  <div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 12 }}>
+                      <div className="q-meta-chip">
+                        <span className="q-meta-label">Lượt được giao</span>
+                        <strong>{activeBucket.assignedCount}</strong>
+                      </div>
+                      <div className="q-meta-chip">
+                        <span className="q-meta-label">Lượt trả lời</span>
+                        <strong>{activeBucket.answeredCount}</strong>
+                      </div>
+                      <div className="q-meta-chip">
+                        <span className="q-meta-label">Bỏ trống</span>
+                        <strong>{activeBucket.blankCount}</strong>
+                      </div>
+                      <div className="q-meta-chip">
+                        <span className="q-meta-label">Độ khó thực nghiệm (p)</span>
+                        <strong style={{ color: 'var(--accent-deep)' }}>
+                          {activeBucket.pValue !== null ? activeBucket.pValue.toFixed(2) : '—'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {bars.map((bar) => {
+                        const pct = Math.round((bar.count / total) * 100);
+                        return (
+                          <div key={bar.label} style={{ display: 'grid', gridTemplateColumns: '210px 1fr 78px', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                            <span style={{ color: 'var(--text-secondary)' }}>{bar.label}</span>
+                            <div style={{ height: 8, background: '#e5ece8', borderRadius: 999, overflow: 'hidden' }}>
+                              <div style={{ width: `${pct}%`, height: '100%', background: bar.color, borderRadius: 999 }} />
+                            </div>
+                            <span style={{ textAlign: 'right', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                              {bar.count} ({pct}%)
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
           </>
         )}
       </Modal>

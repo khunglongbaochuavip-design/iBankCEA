@@ -86,11 +86,46 @@ export async function GET(request: Request) {
       }),
     ]);
 
+    // Attach lightweight cumulative empirical stats (assignedCount, answeredCount, pValue) for the current page
+    const pageIds = questions.map((q) => q.id);
+    const statsByQ = new Map<string, { assignedCount: number; answeredCount: number; correctCount: number }>();
+    if (pageIds.length > 0) {
+      const aqs = await prisma.examAttemptQuestion.findMany({
+        where: {
+          questionId: { in: pageIds },
+          attempt: { status: { in: ['submitted', 'auto_submitted', 'expired'] } },
+        },
+        select: {
+          questionId: true,
+          answers: { select: { originalOption: true, isCorrect: true }, take: 1 },
+        },
+      });
+      for (const aq of aqs) {
+        const cur = statsByQ.get(aq.questionId) || { assignedCount: 0, answeredCount: 0, correctCount: 0 };
+        cur.assignedCount += 1;
+        const ans = aq.answers[0];
+        if (ans?.originalOption && ['A', 'B', 'C', 'D'].includes(ans.originalOption)) {
+          cur.answeredCount += 1;
+          if (ans.isCorrect) cur.correctCount += 1;
+        }
+        statsByQ.set(aq.questionId, cur);
+      }
+    }
+
+    const enrichedQuestions = questions.map((q) => {
+      const st = statsByQ.get(q.id);
+      const pValue = st && st.answeredCount > 0 ? Number((st.correctCount / st.answeredCount).toFixed(4)) : null;
+      return {
+        ...q,
+        itemStats: st ? { ...st, blankCount: Math.max(0, st.assignedCount - st.answeredCount), pValue } : null,
+      };
+    });
+
     return success({
       total,
       page,
       pageSize,
-      data: questions,
+      data: enrichedQuestions,
       facets: {
         contentDomains: domainFacets.map(f => f.contentDomain).filter((v): v is string => Boolean(v && v.trim())),
         sourceReferences: refFacets.map(f => f.sourceReference).filter((v): v is string => Boolean(v && v.trim())),

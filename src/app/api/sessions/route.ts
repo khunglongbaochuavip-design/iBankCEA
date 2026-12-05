@@ -1,6 +1,7 @@
 import { requireAuth, requireMinRole, success, badRequest, notFound, forbidden, logAction, getClientIP } from '@/lib/api-utils';
 import prisma from '@/lib/prisma';
 import { NextResponse } from 'next/server';
+import { drawQuestionsForMatrix } from '@/lib/matrix-draw';
 
 const sessionInclude = {
   exam: {
@@ -90,12 +91,46 @@ export async function POST(request: Request) {
     const user = await requireMinRole(request, 'exam_officer');
     if (user instanceof NextResponse) return user;
 
-    const { examId, name, startTime, endTime, durationMinutes, studentIds, allowSelfJoin } = await request.json();
+    const { examId, name, startTime, endTime, durationMinutes, studentIds, allowSelfJoin, examMode, fixedQuestionIds } = await request.json();
     if (!examId || !name) return badRequest('Thiếu thông tin bắt buộc.');
 
-    const exam = await prisma.exam.findUnique({ where: { id: examId } });
+    const mode = examMode === 'fixed_for_analysis' ? 'fixed_for_analysis' : 'random_per_student';
+
+    const exam = await prisma.exam.findUnique({
+      where: { id: examId },
+      include: {
+        matrix: { include: { items: { include: { difficultyLevel: true } } } },
+        examQuestions: { include: { question: true }, orderBy: { displayOrder: 'asc' } },
+      },
+    });
     if (!exam) return notFound('Không tìm thấy đề thi.');
     if (exam.status !== 'finalized') return badRequest('Chỉ có thể tạo phiên thi từ đề thi đã chốt.');
+
+    let resolvedFixedIds: string[] | null = null;
+    if (mode === 'fixed_for_analysis') {
+      const validPoolIds = new Set(exam.examQuestions.map(eq => eq.questionId));
+      if (Array.isArray(fixedQuestionIds) && fixedQuestionIds.length > 0) {
+        const cleaned = Array.from(new Set(fixedQuestionIds.filter((id: unknown): id is string => typeof id === 'string' && validPoolIds.has(id))));
+        if (cleaned.length === 0) {
+          return badRequest('Danh sách câu hỏi cố định không hợp lệ.');
+        }
+        resolvedFixedIds = cleaned;
+      } else if (exam.matrix && exam.matrix.items.length > 0) {
+        // Draw ONE fixed set obeying the matrix so all students in this session take the exact same exam
+        const draw = drawQuestionsForMatrix(
+          exam.matrix,
+          exam.examQuestions.map(eq => ({
+            questionId: eq.questionId,
+            blueprintItemId: eq.blueprintItemId,
+            question: eq.question,
+          }))
+        );
+        if (!draw.ok) return badRequest(draw.error);
+        resolvedFixedIds = draw.selected.map(s => s.questionId);
+      } else {
+        resolvedFixedIds = exam.examQuestions.map(eq => eq.questionId);
+      }
+    }
 
     // Always generate an access code so students can always join via code
     const accessCode = await uniqueAccessCode();
@@ -109,6 +144,8 @@ export async function POST(request: Request) {
         status: 'scheduled',
         accessCode,
         allowSelfJoin: allowSelfJoin === true,
+        examMode: mode,
+        fixedQuestionIds: resolvedFixedIds ? JSON.stringify(resolvedFixedIds) : null,
         createdById: user.id,
         participants: studentIds?.length ? {
           create: studentIds.map((sid: string) => ({ studentId: sid })),

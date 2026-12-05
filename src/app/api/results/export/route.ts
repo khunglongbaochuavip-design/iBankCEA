@@ -55,7 +55,27 @@ export async function GET(request: Request) {
     if (!session) return badRequest('Không tìm thấy phiên thi.');
 
     const wb = new ExcelJS.Workbook();
-    const examQuestions = session.exam.examQuestions;
+    let examQuestions = session.exam.examQuestions;
+    if (session.examMode === 'fixed_for_analysis' && session.fixedQuestionIds) {
+      try {
+        const fixedIds = JSON.parse(session.fixedQuestionIds) as string[];
+        if (Array.isArray(fixedIds) && fixedIds.length > 0) {
+          const eqByQid = new Map(examQuestions.map(eq => [eq.questionId, eq]));
+          examQuestions = fixedIds
+            .map(qid => eqByQid.get(qid))
+            .filter((x): x is typeof examQuestions[number] => Boolean(x));
+        }
+      } catch { /* keep full list */ }
+    } else if (session.attempts.length > 0) {
+      // Random per student mode: export all questions actually assigned to at least 1 submitted attempt
+      const assignedIds = new Set<string>();
+      for (const att of session.attempts) {
+        for (const aq of att.questions) assignedIds.add(aq.questionId);
+      }
+      if (assignedIds.size > 0) {
+        examQuestions = examQuestions.filter(eq => assignedIds.has(eq.questionId));
+      }
+    }
 
     // ── Answer key FROZEN AT EXAM TIME (snapshot), not the current bank value ──
     // Grading used the snapshot, so the key in the export must use it too.

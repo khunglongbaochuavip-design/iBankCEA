@@ -137,7 +137,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const seededRandom = seedRandom(seed);
 
     let examQuestions = [...session.exam.examQuestions];
-    if (session.exam.matrix && session.exam.matrix.items.length > 0) {
+    if (session.examMode === 'fixed_for_analysis' && session.fixedQuestionIds) {
+      // Fixed exam mode: EVERY student in this session takes the EXACT same fixed question set
+      let fixedIds: string[] = [];
+      try {
+        const parsed = JSON.parse(session.fixedQuestionIds);
+        if (Array.isArray(parsed)) fixedIds = parsed.filter((x): x is string => typeof x === 'string');
+      } catch { /* fallback below */ }
+      if (fixedIds.length > 0) {
+        const eqByQid = new Map(session.exam.examQuestions.map((eq) => [eq.questionId, eq]));
+        examQuestions = fixedIds
+          .map((qid) => eqByQid.get(qid))
+          .filter((x): x is typeof examQuestions[number] => Boolean(x));
+      }
+    } else if (session.exam.matrix && session.exam.matrix.items.length > 0) {
+      // Random per student mode: independently draw exact matrix structure from source pool
       const drawResult = drawQuestionsForMatrix(
         session.exam.matrix,
         session.exam.examQuestions.map((eq) => ({

@@ -54,6 +54,7 @@ export async function GET(request: Request) {
       const completed = s.attempts.filter(a => ['submitted', 'auto_submitted', 'expired'].includes(a.status));
       return {
         id: s.id, name: s.name, exam: s.exam, status: s.status,
+        examMode: s.examMode || 'random_per_student',
         totalParticipants: s._count.participants,
         totalAttempts: s._count.attempts,
         submittedAttempts: completed.length,

@@ -423,10 +423,12 @@ model ExamSession {
   startTime       DateTime?
   endTime         DateTime?
   durationMinutes Int           @default(60)
-  status          SessionStatus @default(scheduled)
-  accessCode      String?       @unique
-  allowSelfJoin   Boolean       @default(false)
-  createdById     String?
+  status           SessionStatus @default(scheduled)
+  accessCode       String?       @unique
+  allowSelfJoin    Boolean       @default(false)
+  examMode         String        @default("random_per_student") // "random_per_student" | "fixed_for_analysis"
+  fixedQuestionIds String?       // JSON string[] of questionIds for fixed_for_analysis sessions
+  createdById      String?
   createdAt       DateTime      @default(now())
 
   exam         Exam              @relation(fields: [examId], references: [id])
