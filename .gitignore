@@ -47,3 +47,5 @@ next-env.d.ts
 
 # Local question bank data files (keep private, do not push to GitHub)
 /Data/
+/QBank_Final_Review/
+/QBank_Excluded_Archive/

@@ -32,6 +32,7 @@ export async function GET(request: Request) {
         include: {
           student: { select: { id: true, fullName: true, email: true } },
           session: { include: { exam: { select: { name: true, code: true, _count: { select: { examQuestions: true } } } } } },
+          _count: { select: { questions: true } },
           answers: true,
         },
         orderBy: { score: 'desc' },

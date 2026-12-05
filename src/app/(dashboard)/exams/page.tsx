@@ -141,9 +141,16 @@ export default function ExamsPage() {
     });
   };
 
-  // ── Create exam with selected questions ──────────────────────────────────
+  // ── Create exam with selected source pool (strictly enforcing matrix structure) ──
+  const totalRequired = groups.reduce((sum, g) => sum + (Number(g.item.requiredCount) || 0), 0);
+  const allGroupsSatisfied = groups.length > 0 && groups.every((g) => g.questions.filter(q => selectedIds.has(q.id)).length >= g.item.requiredCount);
+
   const onCreateExam = async () => {
-    if (selectedIds.size === 0) { message.error('Chưa chọn câu hỏi nào.'); return; }
+    if (selectedIds.size === 0) { message.error('Chưa chọn câu hỏi nguồn nào.'); return; }
+    if (!allGroupsSatisfied) {
+      message.error('Chưa đủ số câu hỏi nguồn tối thiểu cho tất cả các ô ma trận. Vui lòng chọn thêm câu hỏi.');
+      return;
+    }
     const values = form.getFieldsValue();
     const finalName = (examName || String(values.name || '')).trim();
     const finalMatrixId = (selectedMatrixId || String(values.matrixId || '')).trim();
@@ -154,16 +161,21 @@ export default function ExamsPage() {
     }
     setCreating(true);
     try {
-      const res = await api.post<{ exam: Record<string, unknown>; warnings: string[] }>('/exams', {
+      const poolByItem = groups.map((g) => ({
+        blueprintItemId: g.item.id,
+        questionIds: g.questions.filter((q) => selectedIds.has(q.id)).map((q) => q.id),
+      }));
+      const res = await api.post<{ exam: Record<string, unknown>; warnings: string[]; matrixQuestionCount?: number; sourcePoolSize?: number }>('/exams', {
         name: finalName,
         matrixId: finalMatrixId,
         questionIds: Array.from(selectedIds),
+        poolByItem,
       });
-      const { warnings } = res;
+      const { warnings, matrixQuestionCount, sourcePoolSize } = res;
       if (warnings?.length) {
         message.warning(`Đề đã tạo nhưng có ${warnings.length} cảnh báo.`);
       } else {
-        message.success(`Đã tạo đề thi với ${selectedIds.size} câu hỏi!`);
+        message.success(`Đã tạo đề thi ${matrixQuestionCount || totalRequired} câu/thí sinh (từ tập nguồn ${sourcePoolSize || selectedIds.size} câu)!`);
       }
       setCreateOpen(false);
       setCreateStep(1);
@@ -197,7 +209,25 @@ export default function ExamsPage() {
     { title: 'Tên đề', dataIndex: 'name', render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
     { title: 'Mã', dataIndex: 'code', width: 180 },
     { title: 'Ma trận', dataIndex: ['matrix', 'name'], width: 200 },
-    { title: 'Số câu', dataIndex: '_count', width: 80, render: (c: { examQuestions: number }) => c?.examQuestions || 0 },
+    {
+      title: 'Số câu thi',
+      key: 'matrixCount',
+      width: 110,
+      align: 'center' as const,
+      render: (_: unknown, rec: Record<string, unknown>) => {
+        const items = ((rec.matrix as Record<string, unknown>)?.items as { requiredCount: number }[]) || [];
+        const matrixTotal = items.reduce((s, it) => s + (Number(it.requiredCount) || 0), 0);
+        const poolTotal = ((rec._count as Record<string, number>)?.examQuestions) || 0;
+        return <Tag color="green" style={{ fontWeight: 700, margin: 0 }}>{matrixTotal > 0 ? matrixTotal : poolTotal} câu</Tag>;
+      },
+    },
+    {
+      title: 'Tập nguồn',
+      dataIndex: '_count',
+      width: 100,
+      align: 'center' as const,
+      render: (c: { examQuestions: number }) => <Tag style={{ margin: 0 }}>{c?.examQuestions || 0} câu</Tag>,
+    },
     { title: 'Trạng thái', dataIndex: 'status', width: 120,
       render: (s: string) => <Tag color={s === 'finalized' ? 'green' : 'default'}>{EXAM_STATUS_LABELS[s]}</Tag> },
     { title: 'Thao tác', width: 230,
@@ -257,9 +287,14 @@ export default function ExamsPage() {
             <Space>
               <Button icon={<ArrowLeftOutlined />} onClick={() => setCreateStep(1)}>← Quay lại</Button>
               <Button onClick={onCloseCreate}>Hủy</Button>
-              <Button type="primary" loading={creating} icon={<ThunderboltOutlined />}
-                onClick={onCreateExam}>
-                Tạo đề với {selectedIds.size} câu đã chọn
+              <Button
+                type="primary"
+                loading={creating}
+                disabled={!allGroupsSatisfied}
+                icon={<ThunderboltOutlined />}
+                onClick={onCreateExam}
+              >
+                Tạo đề {totalRequired} câu (từ {selectedIds.size} câu nguồn)
               </Button>
             </Space>
           )
@@ -296,10 +331,11 @@ export default function ExamsPage() {
         {createStep === 2 && (
           <div>
             <Alert
-              type="info"
+              type={allGroupsSatisfied ? 'success' : 'warning'}
               showIcon
               style={{ marginBottom: 16 }}
-              message={`Tổng đã chọn: ${selectedIds.size} câu — Tích vào ô checkbox để thêm/bớt câu hỏi. Câu được tô xanh = đã chọn vào đề.`}
+              message={`Đề thi thực tế theo ma trận: ${totalRequired} câu/thí sinh · Tập câu hỏi nguồn đã chọn: ${selectedIds.size} câu`}
+              description="Các câu hỏi bạn tích chọn là tập nguồn để hệ thống rút ngẫu nhiên độc lập đúng chỉ tiêu từng ô ma trận cho mỗi thí sinh khi vào thi. Chọn càng nhiều câu nguồn thì tổ hợp đề càng đa dạng nhưng tổng số câu thi luôn cố định theo ma trận."
             />
 
             {groups.map((g, gi) => {
@@ -313,7 +349,7 @@ export default function ExamsPage() {
                     padding: '10px 16px', background: isOk ? '#f0fdf4' : '#fef9c3',
                     borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
                   }}>
-                    <Badge count={`${sel}/${req}`} color={isOk ? '#22c55e' : '#f59e0b'} overflowCount={99} />
+                    <Badge count={`Nguồn ${sel} / yêu cầu ${req}`} color={isOk ? '#22a06b' : '#dc2626'} overflowCount={9999} />
                     <span style={{ fontWeight: 600 }}>
                       {g.item.contentDomain || g.item.domain?.name || 'Tất cả lĩnh vực'}
                       {g.item.topic && ` › ${g.item.topic.name}`}

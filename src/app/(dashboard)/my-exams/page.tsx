@@ -49,10 +49,17 @@ export default function MyExamsPage() {
     finally { setJoining(false); }
   };
 
+  const getExamQuestionCount = (exam?: Record<string, unknown>) => {
+    const items = ((exam?.matrix as Record<string, unknown>)?.items as { requiredCount: number }[]) || [];
+    const matrixTotal = items.reduce((s, it) => s + (Number(it.requiredCount) || 0), 0);
+    if (matrixTotal > 0) return matrixTotal;
+    return (exam?._count as { examQuestions?: number } | undefined)?.examQuestions ?? 0;
+  };
+
   const columns = [
     { title: 'Tên phiên thi', dataIndex: 'name', render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
     { title: 'Đề thi', dataIndex: ['exam', 'name'] },
-    { title: 'Số câu', dataIndex: ['exam', '_count', 'examQuestions'], width: 80 },
+    { title: 'Số câu', key: 'qCount', width: 90, render: (_: unknown, rec: Record<string, unknown>) => `${getExamQuestionCount(rec.exam as Record<string, unknown>)} câu` },
     { title: 'Trạng thái', dataIndex: 'status', width: 130,
       render: (s: string) => <Tag color={SESSION_STATUS_COLORS[s]}>{SESSION_STATUS_LABELS[s]}</Tag> },
     { title: 'Bài làm', dataIndex: 'attempt', width: 150,
@@ -136,7 +143,7 @@ export default function MyExamsPage() {
         ) : (
           sessions.map((rec) => {
             const exam = rec.exam as Record<string, unknown> | undefined;
-            const qCount = (exam?._count as { examQuestions?: number } | undefined)?.examQuestions ?? 0;
+            const qCount = getExamQuestionCount(exam);
             const attempt = rec.attempt as Record<string, unknown> | null;
             const canStart = rec.status === 'active' && (!attempt || attempt.status === 'in_progress');
             return (

@@ -2,6 +2,7 @@ import { requireAuth, success, badRequest, notFound, forbidden, logAction, getCl
 import prisma from '@/lib/prisma';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { drawQuestionsForMatrix } from '@/lib/matrix-draw';
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -16,6 +17,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       include: {
         exam: {
           include: {
+            matrix: {
+              include: {
+                items: {
+                  include: { difficultyLevel: true },
+                },
+              },
+            },
             examQuestions: {
               include: { question: true },
               orderBy: { displayOrder: 'asc' },
@@ -121,10 +129,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return buildAttemptResponse(existingAttempt, true);
     }
 
-    // ─── CREATE NEW ATTEMPT WITH SNAPSHOT IN ATOMIC TRANSACTION ───────────────────────────
-    const seed = crypto.createHash('sha256').update(`${user.id}-${session.examId}-${Date.now()}`).digest('hex');
-    const examQuestions = [...session.exam.examQuestions];
+    // ─── CREATE NEW ATTEMPT WITH INDEPENDENT MATRIX DRAW IN ATOMIC TRANSACTION ────────────
+    const seed = crypto
+      .createHash('sha256')
+      .update(`${user.id}-${session.examId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}`)
+      .digest('hex');
     const seededRandom = seedRandom(seed);
+
+    let examQuestions = [...session.exam.examQuestions];
+    if (session.exam.matrix && session.exam.matrix.items.length > 0) {
+      const drawResult = drawQuestionsForMatrix(
+        session.exam.matrix,
+        session.exam.examQuestions.map((eq) => ({
+          questionId: eq.questionId,
+          blueprintItemId: eq.blueprintItemId,
+          question: eq.question,
+        })),
+        seededRandom
+      );
+      if (!drawResult.ok) {
+        return badRequest(drawResult.error);
+      }
+      const eqByQid = new Map(session.exam.examQuestions.map((eq) => [eq.questionId, eq]));
+      examQuestions = drawResult.selected
+        .map((s) => eqByQid.get(s.questionId))
+        .filter((x): x is typeof examQuestions[number] => Boolean(x));
+    }
     shuffleArray(examQuestions, seededRandom);
 
     const preparedQuestions = examQuestions.map((eq, i) => {

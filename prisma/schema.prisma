@@ -398,12 +398,13 @@ model Exam {
 }
 
 model ExamQuestion {
-  id           String   @id @default(cuid())
-  examId       String
-  questionId   String
-  displayOrder Int      @default(0)
-  optionMap    String?  // JSON: shuffle mapping
-  createdAt    DateTime @default(now())
+  id              String   @id @default(cuid())
+  examId          String
+  questionId      String
+  blueprintItemId String?  // Ô ma trận mà câu hỏi này làm nguồn sinh đề
+  displayOrder    Int      @default(0)
+  optionMap       String?  // JSON: shuffle mapping
+  createdAt       DateTime @default(now())
 
   exam     Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
   question Question @relation(fields: [questionId], references: [id])

@@ -3,7 +3,13 @@ import prisma from '@/lib/prisma';
 import { NextResponse } from 'next/server';
 
 const sessionInclude = {
-  exam: { select: { id: true, name: true, code: true, maxAttempts: true, showResults: true, _count: { select: { examQuestions: true } } } },
+  exam: {
+    select: {
+      id: true, name: true, code: true, maxAttempts: true, showResults: true,
+      matrix: { select: { items: { select: { requiredCount: true } } } },
+      _count: { select: { examQuestions: true } },
+    },
+  },
   createdBy: { select: { id: true, fullName: true } },
   participants: { include: { student: { select: { id: true, fullName: true, email: true } } } },
   _count: { select: { attempts: true } },
@@ -45,7 +51,13 @@ export async function GET(request: Request) {
         include: {
           session: {
             include: {
-              exam: { select: { id: true, name: true, code: true, _count: { select: { examQuestions: true } } } },
+              exam: {
+                select: {
+                  id: true, name: true, code: true,
+                  matrix: { select: { items: { select: { requiredCount: true } } } },
+                  _count: { select: { examQuestions: true } },
+                },
+              },
             },
           },
         },
